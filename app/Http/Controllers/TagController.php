@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\DTOs\TagData;
 use App\Models\Tag;
 use App\Http\Requests\StoreTagRequest;
 use App\Http\Requests\UpdateTagRequest;
+use App\Repositories\TagRepository;
+use App\Services\TagService;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Str;
@@ -12,6 +15,12 @@ use Throwable;
 
 class TagController extends Controller
 {
+    protected TagService $service;
+
+    public function __construct(TagService $service)
+    {
+        $this->service = $service;
+    }
     /**
      * Display a listing of the resource.
      */
@@ -28,18 +37,12 @@ class TagController extends Controller
     public function store(StoreTagRequest $request): JsonResponse
     {
         try {
-            $validated = $request->validated();
-            $validated['slug'] = Str::slug($validated['name'], '_');
-
-            $tag = Tag::create($validated);
+            $dto = TagData::fromArray($request->validated());
+            $tag = $this->service->create($dto);
 
             return ApiResponse::created($tag, 'Tag created successfully');
         } catch (Throwable $e) {
-            return ApiResponse::error(
-                'Integrity constraint',
-                422,
-                $e->getMessage()
-            );
+            return ApiResponse::error('Integrity constraint', 422, $e->getMessage());
         }
     }
 
@@ -57,18 +60,10 @@ class TagController extends Controller
     public function update(UpdateTagRequest $request, Tag $tag): JsonResponse
     {
         try {
-            $validated = $request->validated();
-            $validated['slug'] = Str::slug($validated['name'], '_');
-
-            $tag->update($validated);
-
-            return ApiResponse::success($tag, 'Tag updated successfully');
+            $updatedTag = $this->service->update($tag, $request->validated());
+            return ApiResponse::success($updatedTag, 'Tag updated successfully');
         } catch (Throwable $e) {
-            return ApiResponse::error(
-                'Integrity constraint',
-                422,
-                $e->getMessage()
-            );
+            return ApiResponse::error('Integrity constraint', 422, $e->getMessage());
         }
     }
 
@@ -77,17 +72,12 @@ class TagController extends Controller
      */
     public function destroy($id): JsonResponse
     {
-        try {
-            $tag = Tag::findOrFail($id);
-            $tag->delete();
+        $deleted = $this->service->delete((int) $id);
 
-            return ApiResponse::noContent('Tag deleted successfully');
-        } catch (Exception $e) {
-            return ApiResponse::error(
-                'Not Found the the tag.',
-                404,
-                $e->getMessage()
-            );
+        if (! $deleted) {
+            return ApiResponse::error('Tag not found.', 404);
         }
+
+        return ApiResponse::noContent('Tag deleted successfully');
     }
 }

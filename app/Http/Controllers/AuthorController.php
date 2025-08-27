@@ -2,14 +2,25 @@
 
 namespace App\Http\Controllers;
 
+use App\DTOs\AuthorData;
 use App\Models\Author;
 use App\Http\Requests\StoreAuthorRequest;
 use App\Http\Requests\UpdateAuthorRequest;
+use App\Repositories\AuthorRepository;
+use App\Services\AuthorService;
 use Exception;
 use Illuminate\Http\JsonResponse;
 
 class AuthorController extends Controller
 {
+
+    protected AuthorService $service;
+
+    public function __construct(AuthorService $service)
+    {
+        $this->service = $service;
+    }
+
     /**
      * Display a listing of the resource.
      */
@@ -25,7 +36,8 @@ class AuthorController extends Controller
      */
     public function store(StoreAuthorRequest $request): JsonResponse
     {
-        $author = Author::create($request->validated());
+        $dto = AuthorData::fromArray($request->validated());
+        $author = $this->service->createOrUpdate($dto);
 
         return ApiResponse::created($author, 'Author created successfully');
     }
@@ -51,9 +63,14 @@ class AuthorController extends Controller
      */
     public function update(UpdateAuthorRequest $request, Author $author): JsonResponse
     {
-        $author->update($request->validated());
+        $dto = AuthorData::fromArray([
+            ...$request->validated(),
+            'id' => $author->id,
+        ]);
 
-        return ApiResponse::success($author, 'Author updated successfully');
+        $updatedAuthor = $this->service->createOrUpdate($dto);
+
+        return ApiResponse::success($updatedAuthor, 'Author updated successfully');
     }
 
     /**
@@ -61,16 +78,14 @@ class AuthorController extends Controller
      */
     public function destroy($id): JsonResponse
     {
-        try {
-            $author = Author::findOrFail($id);
-            $author->delete();
+        $deleted = $this->service->delete((int) $id);
 
-            return ApiResponse::noContent('Author deleted successfully');
-        } catch (Exception $e) {
+        if (! $deleted) {
             return response()->json([
-                'message' => 'Failed to delete author. Please try again later.',
-                'error' => $e->getMessage()
-            ], 500);
+                'message' => 'Failed to delete author. Author not found.',
+            ], 404);
         }
+
+        return ApiResponse::noContent('Author deleted successfully');
     }
 }
